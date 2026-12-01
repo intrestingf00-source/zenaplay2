@@ -1,0 +1,1138 @@
+'use strict';
+
+/**
+ * Telegram bot — the door players come in through.
+ *
+ *  /start      bilingual menu: PLAY, DEPOSIT, WITHDRAW, REFERRAL & EARN, CONTACT US
+ *  /deposit    how to top up with Telebirr
+ *  /withdraw   how to cash out
+ *  /referral   personal invite link + friends + earnings
+ *  /contact    talk to the admin (plain messages are forwarded to the admin)
+ *  /language   switch English / አማርኛ
+ *  /broadcast  (admin only) send a photo + text to every player
+ *
+ * Every Telegram user who starts the bot becomes a player account, so the bot
+ * audience and the Mini App audience are the same people.
+ */
+
+const crypto = require('crypto');
+
+const API_BASE = 'https://api.telegram.org';
+// Telegram allows about 30 messages a second across different chats.
+const SEND_GAP_MS = 45;
+const PENDING_TTL_MS = 15 * 60 * 1000;
+const MAX_TEXT = 3800;
+
+// Commands the admin may type with the post on the same line.
+const BROADCAST_COMMANDS = [
+  'broadcast',
+  'broadcast_text',
+  'broadcast_photo_text',
+  'broadcast_photo',
+  'photo_text',
+];
+
+/* ------------------------------------------------------------------ */
+/* Labels — the buttons carry both languages on purpose                */
+/* ------------------------------------------------------------------ */
+
+const LABEL = {
+  play: '🎮 PLAY / ጨዋታ',
+  deposit: '💳 DEPOSIT / ገንዘብ ማስገባት',
+  withdraw: '🏧 WITHDRAW / ገንዘብ ማውጣት',
+  referral: '🎁 REFERRAL & EARN / ሪፈራል',
+  contact: '☎️ CONTACT US / አግኙን',
+  open: '🚀 OPEN APP / መተግበሪያ ክፈት',
+  back: '⬅️ BACK / ተመለስ',
+  lang: '🌐 English / አማርኛ',
+  share: '📤 SHARE MY LINK / ሊንኬን አጋራ',
+  send: '✅ SEND TO EVERYONE / ለሁሉም ላክ',
+  cancel: '✖️ CANCEL / ሰርዝ',
+};
+
+/* ------------------------------------------------------------------ */
+/* Copy                                                               */
+/* ------------------------------------------------------------------ */
+
+const COPY = {
+  en: {
+    welcome: () =>
+      '💣 <b>Time Bomb Games</b>\n\n' +
+      'Six games, one wallet: Time Bomb, Crash, Keno, Mines, Plinko and Chicken Road.\n' +
+      'Pick an option below 👇',
+    deposit: (number) =>
+      '💳 <b>Deposit</b>\n\n' +
+      '1. Send the amount you want to add to Telebirr <code>' +
+      number +
+      '</code>.\n' +
+      '2. Open the app → <b>Wallet</b> → <b>Deposit</b>.\n' +
+      '3. Paste the Telebirr confirmation message and send the request.\n\n' +
+      'The admin checks it and your wallet is credited.',
+    depositNoNumber: () =>
+      '💳 <b>Deposit</b>\n\nOpen the app → <b>Wallet</b> → <b>Deposit</b>, then paste the Telebirr ' +
+      'confirmation message. The admin credits your wallet after checking it.',
+    withdraw: () =>
+      '🏧 <b>Withdraw</b>\n\n' +
+      'Open the app → <b>Wallet</b> → <b>Withdraw</b>, type the amount and your Telebirr number.\n' +
+      'The admin sends the money to that number.',
+    referral: (link, friends, earned, bonus) =>
+      '🎁 <b>Referral &amp; earn</b>\n\n' +
+      'Get <b>' +
+      bonus +
+      ' ETB</b> for every person who joins with your link — paid into your wallet the moment they start the bot.\n\n' +
+      '👥 Friends joined: <b>' +
+      friends +
+      '</b>\n' +
+      '💰 Earned: <b>' +
+      earned +
+      ' ETB</b>\n\n' +
+      'Your link:\n<code>' +
+      link +
+      '</code>',
+    shareText: () => 'Come play Time Bomb Games with me 🎮',
+    contact: (who) =>
+      '☎️ <b>Contact us</b>\n\nNeed help with a deposit, a withdrawal or a game? Message the admin: ' +
+      who,
+    contactFallback: () =>
+      '☎️ <b>Contact us</b>\n\nWrite your question here and it goes straight to the admin. ' +
+      'We usually answer within a few minutes.',
+    sentToAdmin: () => '✅ Sent to the admin. / ለአስተዳደሪው ተልኳል።',
+    langSet: () => 'Language set to English. / ቋንቋ ወደ እንግሊዝኛ ተቀይሯል።',
+    notUnderstood: () => 'Use the menu below, or write a message and the admin will see it 👇',
+    adminOnly: () => 'This command is for the admin only.',
+    playInside: () =>
+      '🎮 Open the game from the <b>Menu</b> button at the bottom of this chat, or press PLAY below 👇',
+    broadcastAsk: () =>
+      '📣 <b>Broadcast</b>\n\n' +
+      'Send it in one message:\n' +
+      '• <code>/broadcast Your message</code> — text to everyone\n' +
+      '• attach a photo and caption it <code>/broadcast_photo_text Your message</code>\n\n' +
+      'Or just send the post now (text, or a photo with a caption) and I will ask before sending.',
+    broadcastNeedPhoto: () =>
+      'Attach the photo to the message and use <code>/broadcast_photo_text Your caption</code>.',
+    broadcastEmpty: () => 'Send a text message, or a photo with a caption.',
+    broadcastPreview: (count, hasPhoto, text) =>
+      '📣 <b>Preview</b>' +
+      (hasPhoto ? ' (with photo)' : '') +
+      '\n\n' +
+      text +
+      '\n\n──────────\nThis goes to <b>' +
+      count +
+      '</b> players. Send it?',
+    broadcastNone: () => 'Nobody has started the bot yet — there is no one to send to.',
+    broadcastSending: (count) => '📣 Sending to ' + count + ' players…',
+    broadcastDone: (sent, failed) =>
+      '✅ Broadcast finished — <b>' + sent + '</b> delivered, <b>' + failed + '</b> failed.',
+    broadcastCancelled: () => 'Broadcast cancelled.',
+    status: (name, count) =>
+      '🤖 Bot <b>@' + name + '</b> is online.\n👥 Players reachable: <b>' + count + '</b>',
+  },
+  am: {
+    welcome: () =>
+      '💣 <b>ታይም ቦምብ ጨዋታዎች</b>\n\n' +
+      'አንድ ቦርሳ ውስጥ ስድስት ጨዋታዎች፦ ታይም ቦምብ፣ ክራሽ፣ ቄኖ፣ ማይንስ፣ ፕሊንኮ እና ቺከን ሮድ።\n' +
+      'ከታች ካሉት አንዱን ይምረጡ 👇',
+    deposit: (number) =>
+      '💳 <b>ገንዘብ ማስገባት</b>\n\n' +
+      '1. ማስገባት የሚፈልጉትን መጠን ወደ ቴሌብር <code>' +
+      number +
+      '</code> ይላኩ።\n' +
+      '2. መተግበሪያውን ከፍተው → <b>ቦርሳ</b> → <b>ገንዘብ ማስገባት</b> ይጫኑ።\n' +
+      '3. ቴሌብር የላከልዎትን የማረጋገጫ መልእክት ይለጥፉና ጥያቄውን ይላኩ።\n\n' +
+      'አስተዳዳሪው አረጋግጦ ቦርሳዎን ይሞላል።',
+    depositNoNumber: () =>
+      '💳 <b>ገንዘብ ማስገባት</b>\n\nመተግበሪያውን ከፍተው → <b>ቦርሳ</b> → <b>ገንዘብ ማስገባት</b> ይጫኑ፣ ' +
+      'ከዚያ የቴሌብር የማረጋገጫ መልእክቱን ይለጥፉ። አስተዳዳሪው አረጋግጦ ቦርሳዎን ይሞላል።',
+    withdraw: () =>
+      '🏧 <b>ገንዘብ ማውጣት</b>\n\n' +
+      'መተግበሪያውን ከፍተው → <b>ቦርሳ</b> → <b>ገንዘብ ማውጣት</b> ይጫኑ፣ መጠኑንና የቴሌብር ቁጥርዎን ያስገቡ።\n' +
+      'አስተዳዳሪው ገንዘቡን ወደዚያ ቁጥር ይልካል።',
+    referral: (link, friends, earned, bonus) =>
+      '🎁 <b>ሪፈራል እና ገቢ</b>\n\n' +
+      'በሊንክዎ ለሚቀላቀል ሰው ለእያንዳንዱ <b>' +
+      bonus +
+      ' ብር</b> ያግኙ — ቦቱን ሲጀምሩ ወዲያውኑ ወደ ቦርሳዎ ይገባል።\n\n' +
+      '👥 የተቀላቀሉ ጓደኞች፦ <b>' +
+      friends +
+      '</b>\n' +
+      '💰 ያገኙት፦ <b>' +
+      earned +
+      ' ብር</b>\n\n' +
+      'ሊንክዎ፦\n<code>' +
+      link +
+      '</code>',
+    shareText: () => 'ና ታይም ቦምብ ጨዋታዎችን አብረን እንጫወት 🎮',
+    contact: (who) =>
+      '☎️ <b>አግኙን</b>\n\nስለ ገንዘብ ማስገባት፣ ማውጣት ወይም ጨዋታ እርዳታ ከፈለጉ አስተዳዳሪውን ያግኙ፦ ' +
+      who,
+    contactFallback: () =>
+      '☎️ <b>አግኙን</b>\n\nጥያቄዎን እዚህ ይጻፉ፤ በቀጥታ ወደ አስተዳዳሪው ይደርሳል። በአብዛኛው በጥቂት ደቂቃዎች ውስጥ እንመልሳለን።',
+    sentToAdmin: () => '✅ ለአስተዳደሪው ተልኳል።',
+    langSet: () => 'ቋንቋ ወደ አማርኛ ተቀይሯል። / Language set to Amharic.',
+    notUnderstood: () => 'ከታች ያለውን ምናሌ ይጠቀሙ፣ ወይም መልእክት ይጻፉ — አስተዳዳሪው ያየዋል 👇',
+    adminOnly: () => 'ይህ ትዕዛዝ ለአስተዳዳሪው ብቻ ነው።',
+    playInside: () =>
+      '🎮 ጨዋታውን ከዚህ ቻት ግርጌ ካለው <b>ምናሌ</b> ቁልፍ ይክፈቱ፣ ወይም ከታች PLAY ይጫኑ 👇',
+    broadcastAsk: () =>
+      '📣 <b>ስርጭት</b>\n\n' +
+      'በአንድ መልእክት ይላኩ፦\n' +
+      '• <code>/broadcast መልእክትዎ</code> — ጽሑፍ ለሁሉም\n' +
+      '• ፎቶ አያይዘው <code>/broadcast_photo_text መልእክትዎ</code> ብለው ይጻፉ\n\n' +
+      'ወይም የሚላከውን አሁን ይላኩ — ከመላኩ በፊት እጠይቅዎታለሁ።',
+    broadcastNeedPhoto: () =>
+      'ፎቶውን ከመልእክቱ ጋር አያይዘው <code>/broadcast_photo_text ጽሑፍዎ</code> ብለው ይጻፉ።',
+    broadcastEmpty: () => 'ጽሑፍ ወይም ፎቶ ከጽሑፍ ጋር ይላኩ።',
+    broadcastPreview: (count, hasPhoto, text) =>
+      '📣 <b>ቅድመ-እይታ</b>' +
+      (hasPhoto ? ' (ከፎቶ ጋር)' : '') +
+      '\n\n' +
+      text +
+      '\n\n──────────\nይህ ለ<b>' +
+      count +
+      '</b> ተጫዋቾች ይላካል። ይላክ?',
+    broadcastNone: () => 'እስካሁን ቦቱን የጀመረ ሰው የለም — የሚላክለት የለም።',
+    broadcastSending: (count) => '📣 ለ' + count + ' ተጫዋቾች በመላክ ላይ…',
+    broadcastDone: (sent, failed) =>
+      '✅ ስርጭቱ ተጠናቋል — <b>' + sent + '</b> ደርሷል፣ <b>' + failed + '</b> አልደረሰም።',
+    broadcastCancelled: () => 'ስርጭቱ ተሰርዟል።',
+    status: (name, count) =>
+      '🤖 ቦት <b>@' + name + '</b> በመስመር ላይ ነው።\n👥 የሚደረስባቸው ተጫዋቾች፦ <b>' + count + '</b>',
+  },
+};
+
+const COMMANDS = [
+  { command: 'start', description: 'Main menu / ዋና ምናሌ' },
+  { command: 'play', description: 'Play the games / ጨዋታ ይጫወቱ' },
+  { command: 'deposit', description: 'Add money / ገንዘብ ማስገባት' },
+  { command: 'withdraw', description: 'Cash out / ገንዘብ ማውጣት' },
+  { command: 'referral', description: 'Invite & earn / ሪፈራል' },
+  { command: 'contact', description: 'Contact the admin / አግኙን' },
+  { command: 'language', description: 'English / አማርኛ' },
+];
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                      */
+/* ------------------------------------------------------------------ */
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const esc = (value) =>
+  String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+const digits = (value) => String(value == null ? '' : value).replace(/\D/g, '').slice(0, 12);
+
+function botToken() {
+  return String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+}
+
+function publicUrl() {
+  return String(process.env.PUBLIC_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+function adminIds() {
+  return String(process.env.TELEGRAM_ADMIN_ID || '')
+    .split(/[\s,]+/)
+    .map((id) => digits(id))
+    .filter(Boolean);
+}
+
+function contactHandle() {
+  return String(process.env.TELEGRAM_CONTACT || '').trim();
+}
+
+/** ETB paid to the inviter for each new player who joins with their link. */
+function referralBonus() {
+  const value = Number(process.env.REFERRAL_BONUS);
+  if (!Number.isFinite(value) || value < 0 || value > 5000) return 10;
+  return Math.round(value);
+}
+
+function refCode(userId) {
+  const clean = String(userId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  return clean ? `ref_${clean}` : '';
+}
+
+function parseRefCode(payload) {
+  const match = /^(?:ref[_-])?([a-zA-Z0-9_-]{1,40})$/.exec(String(payload || '').trim());
+  return match ? match[1] : '';
+}
+
+/** Same name rule as the Mini App sign-in, without importing auth.js. */
+function displayName(from) {
+  const full = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
+  const fallback = from.username ? String(from.username) : `Player ${String(from.id).slice(-4)}`;
+  return (full || fallback).slice(0, 32);
+}
+
+function parseCommand(text) {
+  if (!text || text[0] !== '/') return null;
+  const match = /^\/([a-zA-Z0-9_]+)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/.exec(text);
+  if (!match) return null;
+  return { name: match[1].toLowerCase(), args: (match[2] || '').trim() };
+}
+
+function largestPhoto(message) {
+  const sizes = Array.isArray(message.photo) ? message.photo : [];
+  return sizes.length ? sizes[sizes.length - 1].file_id : '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Bot factory                                                        */
+/* ------------------------------------------------------------------ */
+
+function createTelegram({ db, fetchImpl }) {
+  const doFetch = fetchImpl || globalThis.fetch;
+  const me = { user: null, at: 0 };
+  const webhookInfo = { info: null, at: 0 };
+  const awaitingPost = new Map(); // admin chat id -> expiry
+  const pendingPost = new Map(); // admin chat id -> { text, photoFileId, at }
+  const jobs = new Map();
+  let jobSeq = 0;
+  let polling = false;
+
+  const t = (lang, key, ...args) => {
+    const table = COPY[lang] || COPY.en;
+    const entry = table[key] ?? COPY.en[key];
+    return typeof entry === 'function' ? entry(...args) : String(entry ?? '');
+  };
+
+  const isAdmin = (id) => adminIds().includes(digits(id));
+
+  function webhookSecret() {
+    return crypto
+      .createHmac('sha256', 'time-bomb-bot-webhook')
+      .update(botToken() || 'no-token')
+      .digest('hex')
+      .slice(0, 48);
+  }
+
+  /* ------------------------------- HTTP ------------------------------- */
+
+  async function call(method, payload) {
+    const token = botToken();
+    if (!token) {
+      const err = new Error('TELEGRAM_BOT_TOKEN is not set');
+      err.code = 'no_token';
+      throw err;
+    }
+    return request(`${API_BASE}/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    });
+  }
+
+  async function callForm(method, form) {
+    const token = botToken();
+    if (!token) {
+      const err = new Error('TELEGRAM_BOT_TOKEN is not set');
+      err.code = 'no_token';
+      throw err;
+    }
+    return request(`${API_BASE}/bot${token}/${method}`, { method: 'POST', body: form });
+  }
+
+  async function request(url, options, retry = true) {
+    const res = await doFetch(url, options);
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* no json */
+    }
+    if (body && body.ok) return body.result;
+
+    const description = (body && body.description) || `Telegram HTTP ${res.status}`;
+    const err = new Error(description);
+    err.status = res.status;
+    const retryAfter = Number(body && body.parameters && body.parameters.retry_after) || 0;
+    if (retry && res.status === 429 && retryAfter > 0) {
+      await sleep(Math.min(retryAfter, 30) * 1000);
+      return request(url, options, false);
+    }
+    throw err;
+  }
+
+  /* ---------------------------- keyboards ----------------------------- */
+
+  function playButton(lang, url) {
+    if (url && url.startsWith('https://')) return { text: LABEL.play, web_app: { url } };
+    if (url) return { text: LABEL.play, url };
+    return { text: LABEL.play, callback_data: 'm:play' };
+  }
+
+  function openButton(url) {
+    if (url && url.startsWith('https://')) return { text: LABEL.open, web_app: { url } };
+    if (url) return { text: LABEL.open, url };
+    return { text: LABEL.open, callback_data: 'm:play' };
+  }
+
+  function menuKeyboard(url) {
+    return {
+      inline_keyboard: [
+        [playButton('en', url)],
+        [
+          { text: LABEL.deposit, callback_data: 'm:dep' },
+          { text: LABEL.withdraw, callback_data: 'm:wd' },
+        ],
+        [
+          { text: LABEL.referral, callback_data: 'm:ref' },
+          { text: LABEL.contact, callback_data: 'm:contact' },
+        ],
+        [{ text: LABEL.lang, callback_data: 'm:lang' }],
+      ],
+    };
+  }
+
+  function screenKeyboard(url) {
+    return {
+      inline_keyboard: [[openButton(url)], [{ text: LABEL.back, callback_data: 'm:menu' }]],
+    };
+  }
+
+  function referralKeyboard(link, lang) {
+    const rows = [];
+    if (link) {
+      const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(
+        t(lang, 'shareText')
+      )}`;
+      rows.push([{ text: LABEL.share, url: share }]);
+    }
+    rows.push([openButton(publicUrl())]);
+    rows.push([{ text: LABEL.back, callback_data: 'm:menu' }]);
+    return { inline_keyboard: rows };
+  }
+
+  function confirmKeyboard() {
+    return {
+      inline_keyboard: [
+        [
+          { text: LABEL.send, callback_data: 'b:go' },
+          { text: LABEL.cancel, callback_data: 'b:no' },
+        ],
+      ],
+    };
+  }
+
+  /* ----------------------------- sending ------------------------------ */
+
+  function sendMessage(chatId, text, extra = {}) {
+    return call('sendMessage', {
+      chat_id: chatId,
+      text: String(text).slice(0, 4096),
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      ...extra,
+    });
+  }
+
+  function sendPhoto(chatId, photo, caption, extra = {}) {
+    const payload = {
+      chat_id: chatId,
+      photo,
+      parse_mode: 'HTML',
+      disable_notification: false,
+      ...extra,
+    };
+    if (caption) payload.caption = String(caption).slice(0, 1024);
+    return call('sendPhoto', payload);
+  }
+
+  async function sendPhotoBytes(chatId, buffer, mime, caption) {
+    const form = new FormData();
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    form.append('chat_id', String(chatId));
+    if (caption) {
+      form.append('caption', String(caption).slice(0, 1024));
+      form.append('parse_mode', 'HTML');
+    }
+    form.append('photo', new Blob([buffer], { type: mime || 'image/jpeg' }), `photo.${ext}`);
+    return callForm('sendPhoto', form);
+  }
+
+  async function editMessage(chatId, messageId, text, replyMarkup) {
+    try {
+      await call('editMessageText', {
+        chat_id: chatId,
+        message_id: messageId,
+        text: String(text).slice(0, 4096),
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: replyMarkup,
+      });
+    } catch (err) {
+      if (/message is not modified/i.test(err.message)) return;
+      throw err;
+    }
+  }
+
+  /* ------------------------------ players ----------------------------- */
+
+  /** Opens (or finds) the player account. `created` is true only for a new player. */
+  async function ensureUser(from) {
+    if (!from || !from.id) return { user: null, created: false };
+    try {
+      const existing = await db.getUserByTelegramId(String(from.id));
+      if (existing) return { user: existing, created: false };
+      const cfg = await db.getConfig();
+      const user = await db.upsertTelegramUser({
+        telegramId: String(from.id),
+        username: displayName(from),
+        photoUrl: String(from.photo_url || ''),
+        startingBalance: cfg.startingBalance,
+      });
+      return { user, created: !!user };
+    } catch (err) {
+      console.error('[telegram] could not open the player account:', err.message);
+      return { user: null, created: false };
+    }
+  }
+
+  async function resolveLang(user, from) {
+    if (user && (user.lang === 'en' || user.lang === 'am')) return user.lang;
+    return String((from && from.language_code) || '').toLowerCase().startsWith('am') ? 'am' : 'en';
+  }
+
+  async function botUsername() {
+    if (me.user && me.user.username) return me.user.username;
+    try {
+      me.user = await call('getMe');
+      me.at = Date.now();
+      return me.user.username || '';
+    } catch {
+      return '';
+    }
+  }
+
+  async function referralLink(user) {
+    const name = await botUsername();
+    if (!name || !user) return '';
+    return `https://t.me/${name}?start=${refCode(user.id)}`;
+  }
+
+  /* ----------------------------- screens ------------------------------ */
+
+  async function menuScreen(user, lang) {
+    const url = publicUrl();
+    const text = t(lang, 'welcome');
+    return { text, reply_markup: menuKeyboard(url) };
+  }
+
+  async function depositScreen(lang) {
+    const url = publicUrl();
+    let number = '';
+    try {
+      const cfg = await db.getConfig();
+      number = digits(cfg.telebirrNumber);
+    } catch {
+      /* config missing */
+    }
+    const text = number ? t(lang, 'deposit', esc(number)) : t(lang, 'depositNoNumber');
+    return { text, reply_markup: screenKeyboard(url) };
+  }
+
+  async function withdrawScreen(lang) {
+    return { text: t(lang, 'withdraw'), reply_markup: screenKeyboard(publicUrl()) };
+  }
+
+  async function referralScreen(user, lang) {
+    const link = await referralLink(user);
+    const stats = user ? await db.referralStats(user.id) : { friends: 0, earned: 0 };
+    const text = t(
+      lang,
+      'referral',
+      link ? esc(link) : '—',
+      String(stats.friends || 0),
+      String(Math.round(stats.earned || 0)),
+      String(referralBonus())
+    );
+    return { text, reply_markup: referralKeyboard(link, lang) };
+  }
+
+  async function contactScreen(lang) {
+    const who = contactHandle();
+    const text = who ? t(lang, 'contact', esc(who)) : t(lang, 'contactFallback');
+    return { text, reply_markup: screenKeyboard(publicUrl()) };
+  }
+
+  async function screen(user, lang, name) {
+    if (name === 'deposit') return depositScreen(lang);
+    if (name === 'withdraw') return withdrawScreen(lang);
+    if (name === 'referral') return referralScreen(user, lang);
+    if (name === 'contact') return contactScreen(lang);
+    return menuScreen(user, lang);
+  }
+
+  /* --------------------------- broadcasting --------------------------- */
+
+  function jobView(job) {
+    return {
+      id: job.id,
+      total: job.total,
+      sent: job.sent,
+      failed: job.failed,
+      done: job.sent + job.failed,
+      running: job.running,
+      error: job.error || '',
+      lastError: job.lastError || '',
+      startedAt: job.startedAt,
+      finishedAt: job.finishedAt,
+    };
+  }
+
+  /** One delivery, retried as plain text if the admin's markup was not valid HTML. */
+  async function deliver(chatId, post, text) {
+    try {
+      if (post.photoFileId) return await sendPhoto(chatId, post.photoFileId, text);
+      if (post.photo) return await sendPhotoBytes(chatId, post.photo, post.photoMime, text);
+      return await sendMessage(chatId, text);
+    } catch (err) {
+      if (!/can't parse entities|unsupported start tag|unclosed|can't find end tag/i.test(err.message)) throw err;
+      const safe = esc(text);
+      if (post.photoFileId) return sendPhoto(chatId, post.photoFileId, safe);
+      if (post.photo) return sendPhotoBytes(chatId, post.photo, post.photoMime, safe);
+      return sendMessage(chatId, safe);
+    }
+  }
+
+  async function runJob(job, post, targets) {
+    let streak = 0;
+    for (const target of targets) {
+      const text = target.lang === 'am' && post.textAm ? post.textAm : post.textEn;
+      try {
+        await deliver(target.telegramId, post, text);
+        job.sent += 1;
+        streak = 0;
+      } catch (err) {
+        job.failed += 1;
+        job.lastError = err.message;
+        streak += 1;
+        // A blocked bot / wrong token fails for everyone: stop instead of hammering.
+        if (streak >= 12 && job.sent === 0) {
+          job.error = err.message;
+          break;
+        }
+      }
+      await sleep(SEND_GAP_MS);
+    }
+    job.running = false;
+    job.finishedAt = Date.now();
+  }
+
+  /** Reports the result of a running broadcast back to the admin's chat. */
+  function announceJob(chatId, lang, job) {
+    const timer = setInterval(async () => {
+      if (job.running) return;
+      clearInterval(timer);
+      await sendMessage(chatId, t(lang, 'broadcastDone', job.sent, job.failed)).catch(() => {});
+    }, 1200);
+    if (timer.unref) timer.unref();
+  }
+
+  async function startBroadcast(post) {
+    let targets = [];
+    try {
+      targets = await db.listBroadcastTargets();
+    } catch (err) {
+      console.error('[telegram] could not list players:', err.message);
+    }
+    const job = {
+      id: `j${++jobSeq}`,
+      total: targets.length,
+      sent: 0,
+      failed: 0,
+      running: false,
+      error: '',
+      lastError: '',
+      startedAt: Date.now(),
+      finishedAt: null,
+    };
+    jobs.set(job.id, job);
+    // Keep only the last handful around for the panel.
+    for (const key of [...jobs.keys()].slice(0, Math.max(0, jobs.size - 5))) jobs.delete(key);
+
+    if (!botToken()) {
+      job.error = 'TELEGRAM_BOT_TOKEN is not set';
+      job.finishedAt = Date.now();
+      return job;
+    }
+    if (!targets.length) {
+      job.finishedAt = Date.now();
+      return job;
+    }
+    job.running = true;
+    runJob(job, post, targets).catch((err) => {
+      job.running = false;
+      job.error = err.message;
+      job.finishedAt = Date.now();
+    });
+    return job;
+  }
+
+  function getJob(id) {
+    return jobs.get(String(id)) || null;
+  }
+
+  /* ------------------------------ updates ----------------------------- */
+
+  const nn = (value) => /^\d+$/.test(String(value || ''));
+
+  async function onStart(message, user, lang, args, created) {
+    const chatId = message.chat.id;
+    const code = parseRefCode(args);
+
+    // Referral & earn: a bonus per NEW player, never on an existing account,
+    // never for yourself, and only once per invited player.
+    if (code && user && created) {
+      const attached = await db.attachReferrer(user.id, code);
+      if (attached) {
+        const bonus = referralBonus();
+        const record = bonus > 0
+          ? await db.createReferral({
+              referrerId: code,
+              friendId: user.id,
+              friendName: user.username,
+              amount: bonus,
+            })
+          : null;
+        const paid = record ? await db.creditReferral(code, bonus) : null;
+        if (record && paid) {
+          await db.settleReferral(record.id);
+          if (nn(paid.telegramId) && paid.telegramId !== String(message.from.id)) {
+            await sendMessage(
+              paid.telegramId,
+              `🎉 <b>${esc(user.username)}</b> joined with your link — <b>+${bonus} ETB</b> added to your wallet.\n` +
+                `በሊንክዎ ተቀላቅለዋል — <b>+${bonus} ብር</b> ቦርሳዎ ገብቷል።`
+            ).catch(() => {});
+          }
+        }
+      }
+    }
+
+    const view = await menuScreen(user, lang);
+    await sendMessage(chatId, view.text, { reply_markup: view.reply_markup });
+  }
+
+  async function forwardToAdmins(message) {
+    const admins = adminIds();
+    if (!admins.length) return false;
+    let delivered = false;
+    for (const adminId of admins) {
+      try {
+        await call('copyMessage', {
+          chat_id: adminId,
+          from_chat_id: message.chat.id,
+          message_id: message.message_id,
+        });
+        delivered = true;
+      } catch {
+        try {
+          const label = message.from && message.from.username ? `@${message.from.username}` : String(message.from?.id || '');
+          await sendMessage(
+            adminId,
+            `📨 <b>${esc(displayName(message.from || {}))}</b> (${esc(label)})\n\n${esc(
+              message.text || message.caption || '(photo)'
+            )}`
+          );
+          delivered = true;
+        } catch {
+          /* admin never started the bot */
+        }
+      }
+    }
+    return delivered;
+  }
+
+  async function onMessage(message) {
+    const from = message.from || {};
+    const chat = message.chat || {};
+    const text = String(message.text || message.caption || '').trim();
+    const command = parseCommand(text);
+    const privateChat = chat.type === 'private';
+
+    if (!privateChat) {
+      // Group chats: only /start gets an answer, and it points at the private chat.
+      if (command && command.name === 'start') {
+        const name = await botUsername();
+        if (name) await sendMessage(chat.id, `👉 Open the game in a private chat: https://t.me/${name}`);
+      }
+      return;
+    }
+
+    const { user, created } = await ensureUser(from);
+    const lang = await resolveLang(user, from);
+
+    if (user && !user.lang) await db.setUserLang(user.id, lang);
+
+    /* --------------------- admin broadcast composer -------------------- */
+    if (isAdmin(chat.id)) {
+      if (command && BROADCAST_COMMANDS.includes(command.name)) {
+        const needsPhoto = command.name !== 'broadcast' && command.name !== 'broadcast_text';
+        const photoFileId = largestPhoto(message);
+        const body = String(command.args || '').trim().slice(0, MAX_TEXT);
+
+        // Bare /broadcast: no post yet — ask for it and keep the two-step flow.
+        if (!body && !photoFileId) {
+          awaitingPost.set(chat.id, Date.now() + PENDING_TTL_MS);
+          pendingPost.delete(chat.id);
+          await sendMessage(chat.id, t(lang, 'broadcastAsk'), {
+            reply_markup: { force_reply: true, selective: true },
+          });
+          return;
+        }
+        if (needsPhoto && !photoFileId) {
+          await sendMessage(chat.id, t(lang, 'broadcastNeedPhoto'));
+          return;
+        }
+
+        let count = 0;
+        try {
+          count = (await db.listBroadcastTargets()).length;
+        } catch {
+          /* no targets */
+        }
+        if (!count) {
+          await sendMessage(chat.id, t(lang, 'broadcastNone'));
+          return;
+        }
+
+        // The post is already here: send it to everyone straight away.
+        const job = await startBroadcast({
+          textEn: body,
+          textAm: '',
+          photoFileId,
+          photo: null,
+          photoMime: '',
+        });
+        if (job.error) {
+          await sendMessage(chat.id, `⚠️ ${esc(job.error)}`);
+          return;
+        }
+        await sendMessage(chat.id, t(lang, 'broadcastSending', job.total));
+        announceJob(chat.id, lang, job);
+        return;
+      }
+      const awaiting = awaitingPost.get(chat.id);
+      if (awaiting && Date.now() < awaiting) {
+        awaitingPost.delete(chat.id);
+        const photoFileId = largestPhoto(message);
+        if (!photoFileId && !text) {
+          await sendMessage(chat.id, t(lang, 'broadcastEmpty'));
+          return;
+        }
+        pendingPost.set(chat.id, {
+          textEn: text.slice(0, MAX_TEXT),
+          photoFileId,
+          at: Date.now(),
+        });
+        let count = 0;
+        try {
+          count = (await db.listBroadcastTargets()).length;
+        } catch {
+          /* ignore */
+        }
+        if (!count) {
+          pendingPost.delete(chat.id);
+          await sendMessage(chat.id, t(lang, 'broadcastNone'));
+          return;
+        }
+        await sendMessage(chat.id, t(lang, 'broadcastPreview', count, !!photoFileId, esc(text || '📷')), {
+          reply_markup: confirmKeyboard(),
+        });
+        return;
+      }
+      if (command && command.name === 'status') {
+        let count = 0;
+        try {
+          count = (await db.listBroadcastTargets()).length;
+        } catch {
+          /* ignore */
+        }
+        const name = (await botUsername()) || '—';
+        await sendMessage(chat.id, t(lang, 'status', esc(name), count));
+        return;
+      }
+    }
+
+    /* ---------------------------- commands ---------------------------- */
+    if (command) {
+      switch (command.name) {
+        case 'start':
+          return onStart(message, user, lang, command.args, created);
+        case 'menu':
+        case 'help': {
+          const view = await menuScreen(user, lang);
+          return sendMessage(chat.id, view.text, { reply_markup: view.reply_markup });
+        }
+        case 'play': {
+          const view = await menuScreen(user, lang);
+          return sendMessage(chat.id, t(lang, 'playInside'), { reply_markup: view.reply_markup });
+        }
+        case 'deposit':
+        case 'withdraw':
+        case 'referral':
+        case 'contact': {
+          const view = await screen(user, lang, command.name);
+          return sendMessage(chat.id, view.text, { reply_markup: view.reply_markup });
+        }
+        case 'language': {
+          const next = lang === 'am' ? 'en' : 'am';
+          if (user) await db.setUserLang(user.id, next);
+          const view = await menuScreen(user, next);
+          return sendMessage(chat.id, t(next, 'langSet') + '\n\n' + view.text, {
+            reply_markup: view.reply_markup,
+          });
+        }
+        case 'broadcast':
+        case 'status':
+          return sendMessage(chat.id, t(lang, 'adminOnly'));
+        default:
+          return sendMessage(chat.id, t(lang, 'notUnderstood'), {
+            reply_markup: menuKeyboard(publicUrl()),
+          });
+      }
+    }
+
+    /* ------------------- plain message → the admin -------------------- */
+    const delivered = await forwardToAdmins(message);
+    if (delivered) {
+      await sendMessage(chat.id, t(lang, 'sentToAdmin'), { reply_markup: menuKeyboard(publicUrl()) });
+    } else {
+      await sendMessage(chat.id, t(lang, 'notUnderstood'), { reply_markup: menuKeyboard(publicUrl()) });
+    }
+  }
+
+  async function onCallback(query) {
+    const data = String(query.data || '');
+    const message = query.message || {};
+    const chatId = message.chat ? message.chat.id : query.from && query.from.id;
+    const messageId = message.message_id;
+    const from = query.from || {};
+    const { user } = await ensureUser(from);
+    const lang = await resolveLang(user, from);
+
+    const reply = (text) =>
+      call('answerCallbackQuery', { callback_query_id: query.id, text: text ? String(text).slice(0, 190) : undefined }).catch(
+        () => {}
+      );
+
+    if (data === 'b:go' || data === 'b:no') {
+      await reply();
+      if (!isAdmin(chatId)) return;
+      const post = pendingPost.get(chatId);
+      pendingPost.delete(chatId);
+      if (data === 'b:no') {
+        return sendMessage(chatId, t(lang, 'broadcastCancelled'));
+      }
+      if (!post) return sendMessage(chatId, t(lang, 'broadcastEmpty'));
+      const job = await startBroadcast({
+        textEn: post.textEn,
+        textAm: '',
+        photoFileId: post.photoFileId,
+        photo: null,
+        photoMime: '',
+      });
+      if (!job.total) return sendMessage(chatId, t(lang, 'broadcastNone'));
+      if (job.error) return sendMessage(chatId, `⚠️ ${esc(job.error)}`);
+      await sendMessage(chatId, t(lang, 'broadcastSending', job.total));
+      announceJob(chatId, lang, job);
+      return;
+    }
+
+    if (data === 'm:menu') {
+      await reply();
+      const view = await menuScreen(user, lang);
+      return editMessage(chatId, messageId, view.text, view.reply_markup);
+    }
+
+    if (data === 'm:lang') {
+      const next = lang === 'am' ? 'en' : 'am';
+      if (user) await db.setUserLang(user.id, next);
+      await reply(next === 'am' ? 'አማርኛ' : 'English');
+      const view = await menuScreen(user, next);
+      return editMessage(chatId, messageId, view.text, view.reply_markup);
+    }
+
+    if (data === 'm:play') {
+      await reply();
+      return sendMessage(chatId, t(lang, 'playInside'), { reply_markup: menuKeyboard(publicUrl()) });
+    }
+
+    const names = { 'm:dep': 'deposit', 'm:wd': 'withdraw', 'm:ref': 'referral', 'm:contact': 'contact' };
+    if (names[data]) {
+      const view = await screen(user, lang, names[data]);
+      await reply();
+      return editMessage(chatId, messageId, view.text, view.reply_markup);
+    }
+
+    await reply();
+  }
+
+  async function handleUpdate(update) {
+    if (!update || typeof update !== 'object') return;
+    try {
+      if (update.callback_query) return await onCallback(update.callback_query);
+      if (update.message) return await onMessage(update.message);
+    } catch (err) {
+      console.error('[telegram] update failed:', err.message);
+    }
+  }
+
+  /* ------------------------------- status ----------------------------- */
+
+  async function status(refresh = false) {
+    const enabled = !!botToken();
+    let targets = [];
+    try {
+      targets = await db.listBroadcastTargets();
+    } catch {
+      targets = [];
+    }
+    const langs = { en: 0, am: 0 };
+    for (const target of targets) langs[target.lang === 'am' ? 'am' : 'en'] += 1;
+
+    if (enabled && (refresh || !me.user || Date.now() - me.at > 10 * 60 * 1000)) {
+      try {
+        me.user = await call('getMe');
+        me.at = Date.now();
+      } catch (err) {
+        me.user = null;
+        console.warn('[telegram] getMe failed:', err.message);
+      }
+    }
+
+    if (enabled && (refresh || !webhookInfo.info || Date.now() - webhookInfo.at > 60000)) {
+      try {
+        webhookInfo.info = await call('getWebhookInfo');
+      } catch {
+        webhookInfo.info = null;
+      }
+      webhookInfo.at = Date.now();
+    }
+
+    const info = webhookInfo.info || {};
+    return {
+      enabled,
+      botUsername: (me.user && me.user.username) || '',
+      botName: (me.user && me.user.first_name) || '',
+      targets: targets.length,
+      langs,
+      publicUrl: publicUrl(),
+      webhook: {
+        url: info.url || '',
+        pending: Number(info.pending_update_count) || 0,
+        lastError: info.last_error_message || '',
+        lastErrorAt: info.last_error_date || 0,
+      },
+      admins: adminIds().length,
+      contact: contactHandle(),
+      referralBonus: referralBonus(),
+    };
+  }
+
+  /* -------------------------------- boot ------------------------------ */
+
+  async function start() {
+    const token = botToken();
+    if (!token) {
+      console.warn('[telegram] TELEGRAM_BOT_TOKEN is not set — the bot menu is off.');
+      return;
+    }
+    try {
+      me.user = await call('getMe');
+      me.at = Date.now();
+      console.log(`[telegram] bot @${me.user.username} is ready.`);
+    } catch (err) {
+      console.error('[telegram] could not reach Telegram:', err.message);
+      return;
+    }
+    try {
+      await call('setMyCommands', { commands: COMMANDS });
+    } catch (err) {
+      console.warn('[telegram] setMyCommands failed:', err.message);
+    }
+
+    const url = publicUrl();
+    if (!url.startsWith('https://')) {
+      // No public address yet: pull updates ourselves so the menu still answers
+      // while this process runs. A deployed app sets PUBLIC_URL and uses a webhook.
+      console.warn('[telegram] PUBLIC_URL is not set — using long polling (the bot answers only while this server runs).');
+      startPolling();
+      return;
+    }
+    try {
+      await call('setWebhook', {
+        url: `${url}/api/telegram/webhook`,
+        secret_token: webhookSecret(),
+        allowed_updates: ['message', 'callback_query'],
+        drop_pending_updates: false,
+      });
+      console.log(`[telegram] webhook registered at ${url}/api/telegram/webhook`);
+    } catch (err) {
+      console.error('[telegram] setWebhook failed:', err.message);
+    }
+  }
+
+  /** Long-polling fallback used when there is no public https webhook URL. */
+  async function startPolling() {
+    if (polling || !botToken()) return;
+    polling = true;
+    try {
+      await call('deleteWebhook', { drop_pending_updates: false });
+    } catch {
+      /* nothing registered */
+    }
+    console.log('[telegram] polling for updates.');
+    let offset = 0;
+    while (polling) {
+      try {
+        const updates = await call('getUpdates', {
+          offset,
+          timeout: 30,
+          allowed_updates: ['message', 'callback_query'],
+        });
+        for (const update of Array.isArray(updates) ? updates : []) {
+          offset = Math.max(offset, Number(update.update_id) + 1);
+          await handleUpdate(update);
+        }
+      } catch (err) {
+        if (!polling) break;
+        console.warn('[telegram] polling failed:', err.message);
+        await sleep(4000);
+      }
+    }
+  }
+
+  function stop() {
+    polling = false;
+  }
+
+  return {
+    start,
+    stop,
+    startPolling,
+    status,
+    handleUpdate,
+    webhookSecret,
+    startBroadcast,
+    getJob,
+    jobView,
+    sendMessage,
+    referralBonus,
+    refCode,
+  };
+}
+
+module.exports = {
+  createTelegram,
+  referralBonus,
+  refCode,
+  parseRefCode,
+  COMMANDS,
+  LABEL,
+};
