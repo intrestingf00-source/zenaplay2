@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#07050c" />
+<title>GAMES — Time Bomb</title>
+<link rel="icon" href="/game/timebomb.png" />
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #07050c;
+    --line: rgba(255, 255, 255, 0.1);
+    --line-2: rgba(255, 255, 255, 0.16);
+    --ink: #f4eefc;
+    --dim: rgba(244, 238, 252, 0.55);
+    --dim-2: rgba(244, 238, 252, 0.35);
+    --red: #ff3b2f;
+    --orange: #ff7a18;
+    --amber: #ffb62e;
+    --green: #2ee08a;
+    --violet: #8b5cf6;
+    --font: 'Space Grotesk', 'Noto Sans Ethiopic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --mono: 'Orbitron', 'Space Grotesk', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    min-height: 100dvh;
+    background:
+      radial-gradient(circle at 50% -10%, rgba(255, 59, 47, 0.18), transparent 55%),
+      radial-gradient(circle at 120% 25%, rgba(139, 92, 246, 0.14), transparent 45%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  button { font-family: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+
+  :focus-visible {
+    outline: 2px solid rgba(255, 182, 46, 0.66);
+    outline-offset: 2px;
+    border-radius: 12px;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: 0 16px calc(26px + env(safe-area-inset-bottom));
+  }
+
+  /* -------------------------------- topbar -------------------------------- */
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: calc(14px + env(safe-area-inset-top)) 0 14px;
+  }
+
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand .logo {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(255, 182, 46, 0.3);
+    box-shadow: 0 0 20px -4px rgba(255, 122, 24, 0.62), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .brand > div { min-width: 0; }
+  .brand b {
+    display: block;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .brand small {
+    display: block;
+    margin-top: 3px;
+    color: var(--dim);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .top-right { display: flex; align-items: center; gap: 8px; flex: none; }
+
+  .lang-btn {
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--dim);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  .lang-btn,
+  .wallet-chip,
+  .copy-btn,
+  .sheet-close,
+  .sheet-submit { transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease; }
+  .lang-btn:active { transform: scale(0.96); }
+  .lang-btn:hover { border-color: rgba(255, 255, 255, 0.22); }
+
+  .wallet-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    padding: 6px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 182, 46, 0.34);
+    background: rgba(255, 182, 46, 0.1);
+    color: var(--amber);
+    font-family: var(--mono);
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .wallet-chip:active { transform: scale(0.95); }
+  .wallet-chip b { font-size: 12px; font-weight: 700; }
+  .wallet-chip small { font-size: 8px; font-weight: 600; opacity: 0.72; letter-spacing: 0.08em; }
+
+  /* ------------------------------ promo banners --------------------------- */
+
+  .promos {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .promos::-webkit-scrollbar { display: none; }
+
+  .promo {
+    position: relative;
+    flex: 0 0 100%;
+    scroll-snap-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 5px;
+    min-height: 152px;
+    padding: 14px;
+    border-radius: 20px;
+    border: 1px solid var(--line-2);
+    overflow: hidden;
+    text-align: left;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.16s ease;
+  }
+  .promo:active { transform: scale(0.99); }
+
+  .promo-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.16;
+    filter: brightness(0.95) saturate(1.1);
+    pointer-events: none;
+  }
+  /* full-bleed promo banners: put banner1.jpg / banner2.jpg in public/ */
+  .promo-banner { min-height: 0; aspect-ratio: 2 / 1; padding: 12px; }
+  .promo-img { opacity: 1; filter: none; }
+  .promo-fallback { display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 1; }
+  .promo-fade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      0deg,
+      rgba(7, 5, 12, 0.96) 0%,
+      rgba(7, 5, 12, 0.74) 28%,
+      rgba(7, 5, 12, 0.3) 54%,
+      rgba(7, 5, 12, 0) 78%
+    );
+  }
+
+  .promo-kicker,
+  .promo-title,
+  .promo-sub,
+  .promo-nums,
+  .promo-cta { position: relative; z-index: 1; }
+
+  .promo-bomb {
+    background:
+      radial-gradient(circle at 88% 12%, rgba(255, 122, 24, 0.32), transparent 55%),
+      linear-gradient(150deg, rgba(46, 12, 18, 0.98), rgba(22, 10, 30, 0.98) 72%);
+    border-color: rgba(255, 138, 60, 0.34);
+    box-shadow: 0 20px 40px -24px rgba(255, 59, 47, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --cta-a: #ff7a18;
+    --cta-b: #ff3b2f;
+  }
+  .promo-wallet {
+    background: #0b1a14;
+    box-shadow: inset 0 0 70px rgba(46, 224, 138, 0.16), 0 20px 40px -26px rgba(46, 224, 138, 0.8);
+    border-color: rgba(46, 224, 138, 0.3);
+    --cta-a: #2ee08a;
+    --cta-b: #12a86a;
+  }
+  .promo-chicken {
+    background:
+      radial-gradient(circle at 88% 12%, rgba(255, 182, 46, 0.24), transparent 58%),
+      linear-gradient(150deg, rgba(30, 14, 48, 0.98), rgba(7, 5, 12, 0.98) 72%);
+    border-color: rgba(167, 139, 250, 0.34);
+    --cta-a: #7de2c4;
+    --cta-b: #2ee08a;
+  }
+
+  .promo-kicker {
+    padding: 5px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: rgba(255, 255, 255, 0.72);
+    font-family: var(--mono);
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .promo-title {
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+
+    background: linear-gradient(100deg, #fff, #ffd08a 58%, #ff9a4d);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .promo-chicken .promo-title { background: linear-gradient(100deg, #fff, #c7f8e6 58%, #7de2c4); -webkit-background-clip: text; background-clip: text; }
+  .promo-wallet .promo-title { background: linear-gradient(100deg, #fff, #d8ffe9 58%, #7defb0); -webkit-background-clip: text; background-clip: text; }
+
+  .promo-sub {
+    color: rgba(244, 238, 252, 0.76);
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+  }
+
+  .promo-nums { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+  .promo-nums > span { display: block; }
+  .promo-nums > span + span { padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.16); }
+  .promo-nums small {
+    display: block;
+    color: var(--dim-2);
+    font-family: var(--mono);
+    font-size: 8px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .promo-nums b {
+    display: block;
+    margin-top: 3px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .promo-nums b span:last-child { font-size: 9.5px; color: var(--dim); font-weight: 600; }
+
+  .promo-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 9px 13px;
+    transition: transform 0.14s ease, filter 0.14s ease;
+    border-radius: 11px;
+    background: linear-gradient(135deg, var(--cta-a), var(--cta-b));
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.9);
+  }
+  .promo-chicken .promo-cta { color: #04160f; }
+  .promo :is(.promo-cta):active, .promo:active .promo-cta { filter: brightness(1.08); }
+
+  .dots { display: flex; justify-content: center; align-items: center; gap: 4px; margin: 7px 0 0; }
+  .dot-hit { display: block; padding: 7px 4px; line-height: 0; border-radius: 999px; }
+  .dot {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    transition: width 0.22s ease, background 0.22s ease;
+  }
+  .dot-hit:hover .dot { background: rgba(255, 255, 255, 0.4); }
+  .dot.active { width: 18px; background: var(--amber); box-shadow: 0 0 10px -1px rgba(255, 182, 46, 0.6); }
+
+  /* --------------------------------- grid --------------------------------- */
+
+  .section {
+    margin: 20px 0 10px;
+    color: var(--dim-2);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .tile-art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1 / 1;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background:
+      radial-gradient(circle at 32% 24%, var(--accent-soft, rgba(255, 255, 255, 0.1)), transparent 68%),
+      linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+    color: var(--accent, var(--amber));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .tile-art { overflow: hidden; }
+  .tile-art svg {
+    position: relative;
+    z-index: 0;
+    width: 42%;
+    height: 42%;
+    filter: drop-shadow(0 0 10px var(--accent-soft, rgba(255, 255, 255, 0.3)));
+  }
+  /* game icon: covers the tile; if the file is missing the SVG below shows */
+  .tile-img {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tile-art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 46%);
+  }
+  .tile:active .tile-art { transform: scale(0.96); border-color: rgba(255, 255, 255, 0.22); }
+  .tile:hover .tile-art { border-color: rgba(255, 255, 255, 0.2); }
+
+  .tile-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tile-state {
+    margin-top: -2px;
+    color: rgba(255, 182, 46, 0.8);
+    font-family: var(--mono);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tile.bomb { --accent: #ffd166; --accent-soft: rgba(255, 182, 46, 0.24); }
+  .tile.crash { --accent: #ff9a4d; --accent-soft: rgba(255, 122, 24, 0.22); }
+  .tile.keno { --accent: #5ff0ab; --accent-soft: rgba(46, 224, 138, 0.2); }
+  .tile.mines { --accent: #ffc75f; --accent-soft: rgba(255, 182, 46, 0.22); }
+  .tile.plinko { --accent: #b69bff; --accent-soft: rgba(139, 92, 246, 0.26); }
+  .tile.chicken { --accent: #7de2c4; --accent-soft: rgba(46, 224, 138, 0.18); }
+
+  /* the bomb tile keeps the live pill from the page script */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--green);
+    font-family: var(--mono);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .chip i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: dot 1.8s ease-out infinite;
+  }
+  .chip[data-phase="paused"] { color: var(--amber); }
+  .chip[data-phase="arming"] { color: #c4b5fd; }
+  .chip[data-phase="offline"] { color: var(--dim-2); }
+  .chip[data-phase="offline"] i { animation: none; }
+
+  .soon-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 13px 14px;
+    border-radius: 16px;
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .soon-strip { transition: border-color 0.16s ease, background 0.16s ease; }
+  .soon-strip:hover { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.03); }
+  .soon-strip svg { width: 18px; height: 18px; flex: none; color: rgba(255, 182, 46, 0.6); }
+  .soon-strip b {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .soon-strip small {
+    margin-left: auto;
+    color: var(--dim-2);
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .fineprint {
+    max-width: 32ch;
+    margin: 20px auto 0;
+    color: var(--dim-2);
+    font-size: 11px;
+    line-height: 1.65;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  /* -------------------------------- wallet -------------------------------- */
+
+  .sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 10px;
+    background: rgba(4, 2, 8, 0.7);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .sheet-wrap.open { opacity: 1; pointer-events: auto; }
+
+  .sheet {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 24px;
+    border: 1px solid rgba(255, 182, 46, 0.2);
+    background: linear-gradient(170deg, #1a1226, #0a0712 62%);
+    box-shadow: 0 -24px 60px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    transform: translateY(16px);
+    transition: transform 0.2s ease;
+  }
+  .sheet-wrap.open .sheet { transform: translateY(0); }
+
+  .sheet-grip { width: 38px; height: 4px; margin: 0 auto 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); }
+  .sheet-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--dim);
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .sheet-head { display: flex; flex-direction: column; gap: 4px; padding-right: 34px; }
+  .sheet-head small {
+    color: var(--dim-2);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .sheet-head b {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--amber);
+    font-variant-numeric: tabular-nums;
+  }
+  .sheet-head b span:last-child { font-size: 11px; color: var(--dim); }
+
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 16px 0 14px;
+    padding: 4px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .seg-btn {
+    padding: 9px 10px;
+    border-radius: 10px;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .seg-btn { transition: background 0.16s ease, color 0.16s ease; }
+  .seg-btn.active { background: linear-gradient(135deg, var(--orange), var(--red)); color: #fff; box-shadow: 0 8px 18px -12px rgba(255, 59, 47, 0.95); }
+  .seg-btn:not(.active):hover { color: var(--ink); }
+
+  .pane { display: block; }
+  .pane[hidden] { display: none; }
+
+  .pay-label { margin: 0 0 8px; color: var(--dim); font-size: 12.5px; }
+  .pay-num {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px dashed rgba(255, 182, 46, 0.4);
+    background: rgba(255, 182, 46, 0.07);
+  }
+  .pay-num b {
+    font-family: var(--mono);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #ffd58a;
+    font-variant-numeric: tabular-nums;
+  }
+  .copy-btn {
+    padding: 7px 11px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .copy-btn:active { transform: scale(0.96); }
+
+  .steps { margin: 12px 0 14px; padding-left: 17px; color: var(--dim); font-size: 12px; line-height: 1.6; }
+  .steps li + li { margin-top: 4px; }
+
+  .field { display: block; margin-top: 10px; }
+  .field > span {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--dim-2);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .field input,
+  .field textarea {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 14px;
+    resize: vertical;
+  }
+  .field input:focus,
+  .field textarea:focus { outline: none; border-color: rgba(255, 182, 46, 0.5); }
+  .field textarea { min-height: 78px; line-height: 1.5; }
+
+  .sheet-submit {
+    width: 100%;
+    margin-top: 14px;
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--orange), var(--red));
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    box-shadow: 0 12px 24px -14px rgba(255, 59, 47, 0.9);
+  }
+  .sheet-submit:disabled { opacity: 0.6; }
+  .sheet-note { margin: 10px 0 0; color: var(--dim-2); font-size: 11px; line-height: 1.5; }
+  .sheet-msg { min-height: 16px; margin: 12px 0 0; font-size: 12px; line-height: 1.5; }
+  .sheet-msg[data-kind="ok"] { color: var(--green); }
+  .sheet-msg[data-kind="bad"] { color: #ff9a8f; }
+
+  @keyframes dot {
+    0% { box-shadow: 0 0 0 0 rgba(46, 224, 138, 0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(46, 224, 138, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(46, 224, 138, 0); }
+  }
+
+  @media (max-width: 360px) {
+    .brand small { display: none; }
+    .grid { gap: 8px; }
+    .promo-title { font-size: 20px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chip i { animation: none; }
+    .promo, .promo-cta, .tile-art, .dot, .sheet-wrap, .sheet, .seg-btn, .soon-strip { transition: none; }
+  }
+</style>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo" src="/game/timebomb.png" alt="Time Bomb" onerror="this.onerror=null;this.src='/shared/time-bomb.jpg'" />
+      <div>
+        <b data-i18n="menu.title">GAMES</b>
+        <small data-i18n="menu.sub">Pick a game and start playing</small>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="lang-btn" data-lang-toggle type="button" aria-label="Switch language">
+        <span data-lang-label>አማርኛ</span>
+      </button>
+      <button class="wallet-chip" id="walletChip" type="button" aria-label="Wallet">
+        <b id="walletAmount">0</b>
+        <small data-i18n="common.etb">ETB</small>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Promo banners: one slide per promotion. Edit the copy or add another
+         .promo slide — the dots below follow however many there are. -->
+    <section class="promos" id="promos" aria-label="Promotions">
+      <!-- To change a banner, replace public/banner1.jpg or public/banner2.jpg and
+           edit the href of the slide it belongs to. If a file is missing the slide
+           falls back to its gradient and text. -->
+      <a class="promo promo-bomb promo-banner" id="gameLink" href="/game">
+        <img class="promo-bg promo-img" src="/banner1.jpg?v=1" alt="" onerror="this.remove()" />
+        <span class="promo-fade" aria-hidden="true"></span>
+        <span class="promo-fallback">
+          <span class="promo-title" data-i18n="brand.name">TIME BOMB</span>
+          <span class="promo-sub" data-i18n="menu.bombSub">Cash out before the fuse burns out</span>
+        </span>
+        <span class="promo-nums">
+          <span>
+            <small data-i18n="menu.pot">POT</small>
+            <b><span id="menuPot">0</span> <span data-i18n="common.etb">ETB</span></b>
+          </span>
+          <span>
+            <small data-i18n="menu.fuse">FUSE</small>
+            <b><span id="menuFuse">—</span><span>s</span></b>
+          </span>
+        </span>
+        <span class="promo-cta" data-i18n="menu.play">PLAY NOW →</span>
+      </a>
+
+      <a class="promo promo-chicken promo-banner" href="/chicken">
+        <img class="promo-bg promo-img" src="/banner2.jpg?v=1" alt="" onerror="this.style.display='none';this.parentNode.classList.add('no-img');" />
+        <span class="promo-fade" aria-hidden="true"></span>
+        <span class="promo-fallback">
+          <span class="promo-title">CHICKEN ROAD</span>
+          <span class="promo-sub" data-i18n="menu.chickenSub">Cross the traffic, cash out early</span>
+        </span>
+        <span class="promo-cta" data-i18n="menu.play">PLAY NOW →</span>
+      </a>
+
+      <button class="promo promo-wallet" type="button" data-open-wallet>
+        <span class="promo-kicker" data-i18n="wallet.label">WALLET</span>
+        <span class="promo-title" data-i18n="wallet.deposit">Deposit</span>
+        <span class="promo-sub" data-i18n="wallet.sendTo">Send money to this Telebirr number</span>
+        <span class="promo-cta" data-i18n="wallet.deposit">DEPOSIT</span>
+      </button>
+    </section>
+
+    <div class="dots" id="promoDots">
+      <button class="dot-hit" type="button" aria-label="Promotion 1"><i class="dot active"></i></button>
+      <button class="dot-hit" type="button" aria-label="Promotion 2"><i class="dot"></i></button>
+      <button class="dot-hit" type="button" aria-label="Promotion 3"><i class="dot"></i></button>
+    </div>
+
+    <h2 class="section" data-i18n="menu.title">GAMES</h2>
+
+    <nav class="grid" aria-label="Games">
+      <a class="tile bomb" href="/game">
+        <span class="tile-art" aria-hidden="true">
+          <img class="tile-img" src="/games/timebomb.jpg?v=3" alt="" onerror="this.remove()" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10.6" cy="14.2" r="5.8" />
+            <path d="M14.3 10.2c1.1-1.1 1.7-2.2 1.9-3.4" />
+            <path d="M19.5 3.4l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" />
+          </svg>
+        </span>
+        <span class="tile-name" data-i18n="brand.name">TIME BOMB</span>
+        <span class="tile-state">
+          <span class="chip" id="menuChip" data-phase="live"><i></i><span id="menuChipText" data-i18n="menu.live">LIVE</span></span>
+        </span>
+      </a>
+
+      <a class="tile crash" id="crashLink" href="/crash">
+        <span class="tile-art" aria-hidden="true">
+          <img class="tile-img" src="/games/crash.jpg?v=3" alt="" onerror="this.remove()" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 17.5l5.2-5.2 4 3L21 6" />
+            <path d="M15.5 6H21v5.5" />
+          </svg>
+        </span>
+        <span class="tile-name">CRASH</span>
+        <span class="tile-state" id="crashValue" data-i18n="menu.live">LIVE</span>
+      </a>
+
+      <a class="tile keno" id="kenoLink" href="/keno">
+        <span class="tile-art" aria-hidden="true">
+          <img class="tile-img" src="/games/keno.jpg?v=5" alt="" onerror="this.remove()" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="7" cy="7" r="1.7" /><circle cx="12" cy="7" r="1.7" /><circle cx="17" cy="7" r="1.7" />
+            <circle cx="7" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="17" cy="12" r="1.7" />
+            <circle cx="7" cy="17" r="1.7" /><circle cx="12" cy="17" r="1.7" /><circle cx="17" cy="17" r="1.7" />
+          </svg>
+        </span>
+        <span class="tile-name">KENO</span>
+        <span class="tile-state" data-i18n="menu.live">LIVE</span>
+      </a>
+
+      <a class="tile mines" id="minesLink" href="/mines">
+        <span class="tile-art" aria-hidden="true">
+          <img class="tile-img" src="/games/mines.jpg?v=3" alt="" onerror="this.remove()" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M12 3.2L20.8 12 12 20.8 3.2 12z" />
+            <path d="M12 8.4L15.6 12 12 15.6 8.4 12z" />
+          </svg>
+        </span>
+        <span class="tile-name">MINES</span>
+        <span class="tile-state" id="minesState" data-i18n="menu.live">LIVE</span>
+      </a>
+
+      <a class="tile plinko" id="plinkoLink" href="/plinko">
+        <span class="tile-art" aria-hidden="true">
+          <img class="tile-img" src="/games/plinko.jpg?v=4" alt="" onerror="this.remove()" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="12" cy="4.6" r="1.8" />
+            <circle cx="8" cy="10.4" r="1.5" /><circle cx="16" cy="10.4" r="1.5" />
+            <circle cx="5" cy="16.6" r="1.5" /><circle cx="12" cy="16.6" r="1.5" /><circle cx="19" cy="16.6" r="1.5" />
+          </svg>
+        </span>
+        <span class="tile-name">PLINKO</span>
+        <span class="tile-state" data-i18n="menu.live">LIVE</span>
+      </a>
+
+      <a class="tile chicken" id="chickenLink" href="/chicken">
+        <span class="tile-art" aria-hidden="true">
+          <img class="tile-img" src="/games/chicken.jpg?v=6" alt="" onerror="this.remove()" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M6.5 3.6v16.8" />
+            <path d="M17.5 3.6v16.8" />
+            <path d="M12 4v3.4" /><path d="M12 11v2.6" /><path d="M12 17.4V20.4" />
+          </svg>
+        </span>
+        <span class="tile-name">CHICKEN ROAD</span>
+        <span class="tile-state" id="chickenState" data-i18n="menu.live">LIVE</span>
+      </a>
+    </nav>
+
+    <div class="soon-strip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.6" /><path d="M12 8v4.2l2.6 1.6" />
+      </svg>
+      <b data-i18n="menu.more">More games</b>
+      <small data-i18n="menu.coming">COMING SOON</small>
+    </div>
+
+    <p class="fineprint" data-i18n="menu.footer">Play money only. More games are on the way.</p>
+  </main>
+</div>
+
+<!-- wallet: Telebirr deposit and withdrawal requests -->
+<div class="sheet-wrap" id="walletSheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Wallet">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <button class="sheet-close" id="sheetClose" type="button" aria-label="Close">✕</button>
+
+    <div class="sheet-head">
+      <small data-i18n="wallet.label">WALLET</small>
+      <b><span id="sheetBalance">0</span> <span data-i18n="common.etb">ETB</span></b>
+    </div>
+
+    <div class="seg">
+      <button class="seg-btn active" type="button" data-pane="deposit" data-i18n="wallet.deposit">Deposit</button>
+      <button class="seg-btn" type="button" data-pane="withdraw" data-i18n="wallet.withdraw">Withdraw</button>
+    </div>
+
+    <div class="pane" id="paneDeposit">
+      <p class="pay-label" data-i18n="wallet.sendTo">Send money to this Telebirr number</p>
+      <div class="pay-num">
+        <b id="telebirrNumber">0962577855</b>
+        <button class="copy-btn" id="copyNumber" type="button" data-i18n="wallet.copy">Copy</button>
+      </div>
+      <ol class="steps">
+        <li data-i18n="wallet.step1">Open Telebirr and send the amount you want to add.</li>
+        <li data-i18n="wallet.step2">Copy the confirmation message Telebirr sends you.</li>
+        <li data-i18n="wallet.step3">Paste that message below and send the request.</li>
+      </ol>
+      <label class="field">
+        <span data-i18n="wallet.amount">Amount (ETB)</span>
+        <input id="depositAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="100" />
+      </label>
+      <label class="field">
+        <span data-i18n="wallet.paste">Transaction message</span>
+        <textarea id="depositText" rows="4" maxlength="600" data-i18n-ph="wallet.pastePh" placeholder="Paste the Telebirr message here…"></textarea>
+      </label>
+      <button class="sheet-submit" id="depositSubmit" type="button" data-i18n="wallet.submitDeposit">SEND DEPOSIT REQUEST</button>
+      <p class="sheet-note" data-i18n="wallet.depositNote">The admin checks your message and credits your wallet.</p>
+    </div>
+
+    <div class="pane" id="paneWithdraw" hidden>
+      <label class="field">
+        <span data-i18n="wallet.amount">Amount (ETB)</span>
+        <input id="withdrawAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="100" />
+      </label>
+      <label class="field">
+        <span data-i18n="wallet.phone">Your Telebirr number</span>
+        <input id="withdrawPhone" type="tel" inputmode="tel" maxlength="20" data-i18n-ph="wallet.phonePh" placeholder="09xxxxxxxx" />
+      </label>
+      <button class="sheet-submit" id="withdrawSubmit" type="button" data-i18n="wallet.submitWithdraw">SEND WITHDRAW REQUEST</button>
+      <p class="sheet-note" data-i18n="wallet.withdrawNote">The admin sends the money to your Telebirr number.</p>
+    </div>
+
+    <p class="sheet-msg" id="sheetMsg"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var track = document.getElementById('promos');
+  var dots = Array.prototype.slice.call(document.querySelectorAll('#promoDots .dot'));
+  if (track && dots.length) {
+    var step = 0;
+    function measure() {
+      var first = track.querySelector('.promo');
+      step = (first ? first.getBoundingClientRect().width : track.clientWidth) + 10;
+    }
+    function sync() {
+      var index = step ? Math.round(track.scrollLeft / step) : 0;
+      if (index < 0) index = 0;
+      if (index > dots.length - 1) index = dots.length - 1;
+      dots.forEach(function (dot, n) { dot.classList.toggle('active', n === index); });
+    }
+    measure();
+    dots.forEach(function (dot, n) {
+      var hit = dot.parentNode;
+      if (!hit || !hit.classList.contains('dot-hit')) return;
+      hit.addEventListener('click', function () {
+        track.scrollTo({ left: n * step, behavior: 'smooth' });
+      });
+    });
+    track.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', function () { measure(); sync(); });
+    sync();
+  }
+  var walletPromo = document.querySelector('[data-open-wallet]');
+  if (walletPromo) {
+    walletPromo.addEventListener('click', function () {
+      var chipEl = document.getElementById('walletChip');
+      if (chipEl) chipEl.click();
+    });
+  }
+})();
+</script>
+
+<script src="/shared/i18n.js?v=25"></script>
+<script src="/shared/live.js?v=1"></script>
+<script>
+(function () {
+  'use strict';
+
+  var t = window.I18n ? window.I18n.t : function (key) { return key; };
+
+  /* ---------------------------- Telegram shell ---------------------------- */
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) {
+    try {
+      tg.ready();
+      tg.expand();
+      if (tg.setHeaderColor) tg.setHeaderColor('#07050c');
+      if (tg.setBackgroundColor) tg.setBackgroundColor('#07050c');
+      if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+      // This is the entry page, so there is nothing to go back to.
+      if (tg.BackButton) tg.BackButton.hide();
+    } catch (err) {
+      /* older Telegram clients */
+    }
+  }
+
+  /* ------------------------------- game link ------------------------------ */
+  var link = document.getElementById('gameLink');
+  if (new URLSearchParams(location.search).get('dev') === '1') link.href = '/game?dev=1';
+  link.addEventListener('click', function () {
+    if (tg && tg.HapticFeedback) {
+      try { tg.HapticFeedback.impactOccurred('medium'); } catch (err) { /* no haptics */ }
+    }
+  });
+
+  /* ------------------------------- crash card ------------------------------ */
+  var crashLink = document.getElementById('crashLink');
+  if (new URLSearchParams(location.search).get('dev') === '1') crashLink.href = '/crash?dev=1';
+
+  var kenoLink = document.getElementById('kenoLink');
+  if (new URLSearchParams(location.search).get('dev') === '1') kenoLink.href = '/keno?dev=1';
+
+  var minesLink = document.getElementById('minesLink');
+  if (new URLSearchParams(location.search).get('dev') === '1') minesLink.href = '/mines?dev=1';
+
+  var chickenLink = document.getElementById('chickenLink');
+  if (new URLSearchParams(location.search).get('dev') === '1') chickenLink.href = '/chicken?dev=1';
+
+  var chickenState = document.getElementById('chickenState');
+  async function refreshChicken() {
+    try {
+      var res = await fetch('/api/chicken/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('chicken');
+      var s = await res.json();
+      chickenState.textContent = s.paused ? t('status.paused') : t('menu.live');
+    } catch (err) {
+      chickenState.textContent = t('menu.offline');
+    }
+  }
+  refreshChicken();
+  setInterval(refreshChicken, 10000);
+
+  var minesState = document.getElementById('minesState');
+  async function refreshMines() {
+    try {
+      var res = await fetch('/api/mines/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('mines');
+      var s = await res.json();
+      minesState.textContent = s.paused ? t('status.paused') : t('menu.live');
+    } catch (err) {
+      minesState.textContent = t('menu.offline');
+    }
+  }
+  refreshMines();
+  setInterval(refreshMines, 10000);
+
+  var crashValue = document.getElementById('crashValue');
+  async function refreshCrash() {
+    try {
+      var res = await fetch('/api/crash/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('crash');
+      var s = await res.json();
+      if (s.phase === 'running') crashValue.textContent = Number(s.multiplier).toFixed(2) + 'x';
+      else if (s.phase === 'betting') crashValue.textContent = t('menu.betting');
+      else if (s.phase === 'crashed') crashValue.textContent = Number(s.crashAt).toFixed(2) + 'x';
+      else crashValue.textContent = t('menu.offline');
+    } catch (err) {
+      crashValue.textContent = t('menu.offline');
+    }
+  }
+  refreshCrash();
+  setInterval(refreshCrash, 4000);
+
+  /* --------------------------- live pot and fuse -------------------------- */
+  var potEl = document.getElementById('menuPot');
+  var fuseEl = document.getElementById('menuFuse');
+  var chip = document.getElementById('menuChip');
+  var chipText = document.getElementById('menuChipText');
+
+  var phase = 'live';   // live | arming | paused | offline
+  var endAt = 0;
+
+  function paint() {
+    chip.setAttribute('data-phase', phase);
+    chipText.textContent =
+      phase === 'live'
+        ? t('menu.live')
+        : phase === 'paused'
+          ? t('status.paused')
+          : phase === 'arming'
+            ? t('status.arming')
+            : t('menu.offline');
+    fuseEl.textContent = phase === 'live' ? String(Math.max(0, Math.ceil((endAt - Date.now()) / 1000))) : '—';
+  }
+
+  async function refresh() {
+    try {
+      var res = await fetch('/api/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('state');
+      var state = await res.json();
+      // The admin sets the Telebirr number; it is shown wherever players pay.
+      var number = state.config && state.config.telebirrNumber;
+      var numberEl = document.getElementById('telebirrNumber');
+      if (number && numberEl) numberEl.textContent = number;
+      var round = state.round;
+      var running = !!round && round.status === 'live' && !state.paused;
+
+      potEl.textContent = Math.round((round && round.pot) || 0).toLocaleString('en-US');
+      phase = running ? 'live' : state.paused ? 'paused' : round ? 'arming' : 'offline';
+      endAt = Date.now() + (running ? Math.max(0, state.msLeft || 0) : 0);
+    } catch (err) {
+      phase = 'offline';
+    }
+    paint();
+  }
+
+  refresh();
+  setInterval(paint, 250);
+  setInterval(refresh, 5000);
+
+  if (window.I18n) window.I18n.onChange(function () { paint(); refreshMines(); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) refresh();
+  });
+
+  /* -------------------------------- wallet -------------------------------- */
+  var W = { token: '', me: null, busy: false };
+
+  var walletChip = document.getElementById('walletChip');
+  var walletAmount = document.getElementById('walletAmount');
+  var sheet = document.getElementById('walletSheet');
+  var sheetBalance = document.getElementById('sheetBalance');
+  var sheetMsg = document.getElementById('sheetMsg');
+
+  var money = function (n) {
+    return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
+  };
+
+  function msg(text, kind) {
+    sheetMsg.textContent = text || '';
+    if (kind) sheetMsg.setAttribute('data-kind', kind);
+    else sheetMsg.removeAttribute('data-kind');
+  }
+
+  function paintWallet() {
+    walletAmount.textContent = money(W.me ? W.me.balance : 0);
+    sheetBalance.textContent = money(W.me ? W.me.balance : 0);
+  }
+
+  async function apiWallet(path, body) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (W.token) headers.Authorization = 'Bearer ' + W.token;
+    var res = await fetch(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    var data = {};
+    try {
+      data = await res.json();
+    } catch (err) {
+      /* empty body */
+    }
+    if (!res.ok) {
+      var text = data.error || 'Request failed (' + res.status + ')';
+      if (data.code) {
+        var translated = t('err.' + data.code);
+        if (translated && translated !== 'err.' + data.code) text = translated;
+      }
+      var error = new Error(text);
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  }
+
+  async function signInWallet() {
+    var payload = { initData: (tg && tg.initData) || '' };
+    try {
+      var devId = localStorage.getItem('tb_dev_id');
+      if (!devId) {
+        devId = Math.random().toString(36).slice(2, 10);
+        localStorage.setItem('tb_dev_id', devId);
+      }
+      payload.devId = devId;
+    } catch (err) {
+      payload.devId = 'local';
+    }
+    if (new URLSearchParams(location.search).get('dev') === '1') payload.devBypass = true;
+    try {
+      var data = await apiWallet('/api/auth/telegram', payload);
+      W.token = data.token;
+      W.me = data.user;
+      if (window.Presence) window.Presence.beat(W.token);
+    } catch (err) {
+      W.token = '';
+      W.me = null;
+    }
+    paintWallet();
+  }
+
+  function setSheet(open) {
+    sheet.classList.toggle('open', open);
+    sheet.setAttribute('aria-hidden', open ? 'false' : 'true');
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) return;
+    msg('');
+    paintWallet();
+    if (W.token) {
+      apiWallet('/api/me')
+        .then(function (data) {
+          W.me = data.user;
+          paintWallet();
+        })
+        .catch(function () {});
+    }
+  }
+
+  walletChip.addEventListener('click', function () {
+    if (tg && tg.HapticFeedback) {
+      try { tg.HapticFeedback.impactOccurred('light'); } catch (err) { /* no haptics */ }
+    }
+    setSheet(true);
+  });
+  document.getElementById('sheetClose').addEventListener('click', function () { setSheet(false); });
+  sheet.addEventListener('click', function (event) {
+    if (event.target === sheet) setSheet(false);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') setSheet(false);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (btn) {
+    btn.addEventListener('click', function () {
+      var pane = btn.getAttribute('data-pane');
+      Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (other) {
+        other.classList.toggle('active', other === btn);
+      });
+      document.getElementById('paneDeposit').hidden = pane !== 'deposit';
+      document.getElementById('paneWithdraw').hidden = pane !== 'withdraw';
+      msg('');
+    });
+  });
+
+  document.getElementById('copyNumber').addEventListener('click', async function () {
+    var number = document.getElementById('telebirrNumber').textContent.trim();
+    try {
+      await navigator.clipboard.writeText(number);
+    } catch (err) {
+      // Older Telegram clients have no clipboard permission: select it instead.
+      var range = document.createRange();
+      range.selectNodeContents(document.getElementById('telebirrNumber'));
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    msg(t('wallet.copied'), 'ok');
+  });
+
+  async function sendRequest(button, path, body) {
+    if (W.busy) return false;
+    W.busy = true;
+    var label = button.textContent;
+    button.disabled = true;
+    button.textContent = t('wallet.sending');
+    try {
+      await apiWallet(path, body);
+      msg(t('wallet.sent'), 'ok');
+      if (tg && tg.HapticFeedback) {
+        try { tg.HapticFeedback.notificationOccurred('success'); } catch (err) { /* no haptics */ }
+      }
+      return true;
+    } catch (err) {
+      msg(err.message, 'bad');
+      return false;
+    } finally {
+      W.busy = false;
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
+
+  document.getElementById('depositSubmit').addEventListener('click', async function () {
+    var amount = Math.round(Number(document.getElementById('depositAmount').value) || 0);
+    var text = document.getElementById('depositText').value.trim();
+    if (amount <= 0) return msg(t('wallet.needAmount'), 'bad');
+    if (text.length < 6) return msg(t('wallet.needText'), 'bad');
+    if (!W.token) await signInWallet();
+    var sent = await sendRequest(this, '/api/wallet/deposit', { amount: amount, text: text });
+    if (sent) {
+      document.getElementById('depositAmount').value = '';
+      document.getElementById('depositText').value = '';
+    }
+  });
+
+  document.getElementById('withdrawSubmit').addEventListener('click', async function () {
+    var amount = Math.round(Number(document.getElementById('withdrawAmount').value) || 0);
+    var phone = document.getElementById('withdrawPhone').value.replace(/[\s-]/g, '');
+    if (amount <= 0) return msg(t('wallet.needAmount'), 'bad');
+    if (!/^(?:\+?251|0)?9\d{8}$/.test(phone)) return msg(t('wallet.needPhone'), 'bad');
+    if (!W.token) await signInWallet();
+    var sent = await sendRequest(this, '/api/wallet/withdraw', { amount: amount, phone: phone });
+    if (sent) document.getElementById('withdrawAmount').value = '';
+  });
+
+  signInWallet().then(function () {
+    if (new URLSearchParams(location.search).get('wallet') === '1') setSheet(true);
+  });
+  setInterval(function () {
+    if (document.hidden || !W.token) return;
+    apiWallet('/api/me')
+      .then(function (data) {
+        W.me = data.user;
+        paintWallet();
+      })
+      .catch(function () {});
+  }, 20000);
+})();
+</script>
+</body>
+</html>
